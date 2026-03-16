@@ -5,15 +5,11 @@
 #include <ArduinoJson.h>
 #include <Wire.h>
 #include <Adafruit_PWMServoDriver.h>
-
 #include <FastLED.h>  // include FastLED *before* Artnet
 #include <ArtnetETH.h>
-
 #define ETH_CLK_MODE ETH_CLOCK_GPIO17_OUT
 #define ETH_PHY_POWER 16
-
 WebServer server(80);
-
 ArtnetETHReceiver artnet;
 
 // Configuration
@@ -39,18 +35,16 @@ Adafruit_PWMServoDriver pwm = Adafruit_PWMServoDriver();
 unsigned long lastServoUpdate = 0;
 uint8_t servoValues[NUM_SERVOS];
 
-
+//utils
 bool ledsChanged = false;
 bool servoChanged = false;
 bool testActive = false;
 int testPos = 0;
 unsigned long lastTestStep = 0;
 const unsigned long SERVO_UPDATE_INTERVAL = 20; // 50Hz max pour servos
-
 bool i2cHealthy = true;
 unsigned long lastI2CCheck = 0;
 const unsigned long I2C_CHECK_INTERVAL = 5000; // Vérification toutes les 5s
-
 
 void setup() {
   // Initialiser I2C avec les pins spécifiés
@@ -72,18 +66,15 @@ void setup() {
   
   // Charger la configuration
   loadConfig();
-
+  
+  //config et lancement du seveur web
   WiFi.onEvent(WiFiEvent);
-
   ETH.begin(1, 16, 23, 18, ETH_PHY_LAN8720, ETH_CLK_MODE);
-
   ETH.config(config.ip, config.gateway, config.subnet);
-
   server.on("/", handleRoot);
   server.on("/config", handleConfig);
   server.on("/save", HTTP_POST, handleSave);
   server.on("/test-servos", HTTP_POST, handleServoTest);
-
   server.begin();
 
   // Initialiser FastLED
@@ -154,7 +145,6 @@ void loop() {
 void handleRoot() {
   server.setContentLength(CONTENT_LENGTH_UNKNOWN);
   server.send(200, F("text/html; charset=utf-8"), "");
-
   server.sendContent(F("<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>WT32-ETH01 Art-Net Controller</title><style>"
     "*{margin:0;padding:0;box-sizing:border-box}"
     "body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;background:linear-gradient(135deg,#1a1a2e 0%,#16213e 100%);color:#fff;min-height:100vh;padding:20px}"
@@ -252,16 +242,12 @@ void handleConfig() {
 void handleSave() {
   if (server.hasArg("universe") && server.hasArg("ip") && server.hasArg("gateway") && server.hasArg("subnet")) {
     config.universe = server.arg("universe").toInt();
-    
     if (config.universe < 1) config.universe = 1;
     if (config.universe > 15) config.universe = 15;
-    
     config.ip.fromString(server.arg("ip"));
     config.gateway.fromString(server.arg("gateway"));
     config.subnet.fromString(server.arg("subnet"));
-    
     saveConfig();
-
     server.setContentLength(CONTENT_LENGTH_UNKNOWN);
     server.send(200, F("text/html; charset=utf-8"), "");
     server.sendContent(F("<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><title>Configuration Sauvegard&eacute;e</title>"
@@ -282,7 +268,6 @@ void handleSave() {
       "<div style='height:100%;background:linear-gradient(45deg,#e94560,#f39c12);border-radius:2px;animation:progress 5s linear'></div></div>"
       "<style>@keyframes progress{0%{width:0}100%{width:100%}}</style>"
       "</div></body></html>"));
-    
     delay(1000);
     ESP.restart();
   } else {
@@ -308,7 +293,6 @@ void handleServoTest() {
     "<div style='height:100%;background:linear-gradient(45deg,#27ae60,#2ecc71);border-radius:2px;animation:progress 12s linear'></div></div>"
     "<style>@keyframes progress{0%{width:0}100%{width:100%}}</style>"
     "</div></body></html>");
-
   testServos();
 }
 
@@ -319,15 +303,12 @@ void loadConfig() {
       JsonDocument doc;
       deserializeJson(doc, file);
       config.universe = doc["universe"] | 1;
-      
       String ip = doc["ip"] | "192.168.1.201";
       String gateway = doc["gateway"] | "192.168.1.1";
       String subnet = doc["subnet"] | "255.255.255.0";
-      
       config.ip.fromString(ip);
       config.gateway.fromString(gateway);
       config.subnet.fromString(subnet);
-      
       file.close();
     }
   }
@@ -350,10 +331,8 @@ void saveConfig() {
 void checkI2CHealth() {
   Wire.beginTransmission(0x40); // Adresse par défaut du PCA9685
   uint8_t error = Wire.endTransmission();
-  
   bool wasHealthy = i2cHealthy;
   i2cHealthy = (error == 0);
-  
   if (wasHealthy && !i2cHealthy) {
     Wire.begin(14, 15); // (SDA, SCL)
     pwm.begin();
@@ -364,7 +343,6 @@ void checkI2CHealth() {
 // Fonction de mise à jour optimisée de tous les servos
 void updateAllServos() {
   if (!i2cHealthy) return;
-  
   for (int servo = 0; servo < NUM_SERVOS; servo++) {
     setServoPosition(servo, servoValues[servo]);
   }
@@ -373,7 +351,6 @@ void updateAllServos() {
 // Fonction de mapping Art-Net (0-255) vers position servo
 void setServoPosition(uint8_t servoNum, uint8_t artnetValue) {
   if (servoNum >= NUM_SERVOS || !i2cHealthy) return;
-  
   uint16_t pulseLength = SERVOMIN + ((uint32_t)(artnetValue) * (SERVOMAX - SERVOMIN)) / 255;
   pulseLength = constrain(pulseLength, SERVOMIN, SERVOMAX);
   pwm.setPWM(servoNum, 0, pulseLength);
